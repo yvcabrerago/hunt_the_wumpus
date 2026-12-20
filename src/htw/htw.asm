@@ -1,42 +1,37 @@
 .8051
 .include "8051.inc"
 
-	LFSR_H	equ 0x79
-	LFSR_L	equ 0x78
-	PLAYER	equ 0x7A
-	WUMPUS	equ 0x7B
-	BAT1	equ 0x7C
-	BAT2	equ 0x7D
-	PIT1	equ 0x7E
-	PIT2	equ 0x7F
-	PTR		equ R1
-	ARROW   equ 0x37
-	ROOMS   equ 0x36
-	ROOM_TMP equ 0x61				; scratch: room number used by get_rooms
-	WUMPUS_DIR equ 0x63				; scratch: tunnel picked by wake_wumpus
+	LFSR_H		equ 0x79
+	LFSR_L		equ 0x78
+	PLAYER		equ #0x77
+	WUMPUS		equ #0x76
+	BAT1		equ #0x75
+	BAT2		equ #0x74
+	PIT1		equ #0x73
+	PIT2		equ #0x72
+	ARROW   	equ 0x37
+	ROOMS   	equ 0x36
+	ROOM_TMP 	equ 0x61
+	WUMPUS_DIR 	equ 0x63
  
 .org 0
 		sjmp main
 
 .org 0x002b
 main:
-		; setup
-		; serial port mode 1
-		MOV SCON, 	#0x52
-		; baud rate generator timer 1, free run timer 0
-		MOV TMOD, 	#0x21				; mode 2 autoreload timer 1, mode 1 timer 0
-		MOV TH1, 	#0xFD				; 9600
+		; serial port setup
+		; Mode 1, 8-bit UART, receiver enabled
+		MOV SCON, #0x52
+		; Timer 1: Mode 2, 8-bit auto-reload
+		; Timer 0: Mode 1, 16-bit timer
+		MOV TMOD, #0x21
+		MOV TH1, #0xFD       ; 9600 baud rate (11.0592 MHz crystal)
 		SETB TR1
 		SETB TR0
-		MOV PLAYER, #0x77
-		MOV WUMPUS, #0x76
-		MOV BAT1, 	#0x75
-		MOV BAT2, 	#0x74
-		MOV PIT1, 	#0x73
-		MOV PIT2, 	#0x72
+		
 		MOV ARROW, 	#5					; amount of arrows
 		
-		JNB RI, $
+		JNB RI, $						; wait for the player
 		CLR RI
 		
 		MOV LFSR_H, TH0
@@ -92,60 +87,9 @@ start:
 		MOV DPTR, #str_nlcr
 		LCALL print
 		
-		JB F0, skip_init
+		JB F0, game_loop
 		LCALL init
 		LCALL store
-skip_init:		
-		;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-		; debug init
-		MOV PTR, PLAYER
-		MOV A, @PTR
-		MOV R6, A
-		LCALL print_int
-		
-		MOV DPTR, #str_nlcr
-		LCALL print
-		
-		MOV PTR, WUMPUS
-		MOV A, @PTR
-		MOV R6, A 
-		LCALL print_int
-		
-		MOV DPTR, #str_nlcr
-		LCALL print
-		
-		MOV PTR, BAT1
-		MOV A, @PTR
-		MOV R6, A 
-		LCALL print_int
-		
-		MOV DPTR, #str_nlcr
-		LCALL print
-		
-		MOV PTR, BAT2
-		MOV A, @PTR
-		MOV R6, A 
-		LCALL print_int
-		
-		MOV DPTR, #str_nlcr
-		LCALL print
-		
-		MOV PTR, PIT1
-		MOV A, @PTR
-		MOV R6, A 
-		LCALL print_int
-		
-		MOV DPTR, #str_nlcr
-		LCALL print
-		
-		MOV PTR, PIT2
-		MOV A, @PTR
-		MOV R6, A 
-		LCALL print_int
-		
-		MOV DPTR, #str_nlcr
-		LCALL print
-		;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 		
 game_loop:
 		MOV R0, PLAYER
@@ -193,8 +137,8 @@ invalid_move:
 		LCALL print
 		SJMP move
 valid_move:
-		MOV PTR, PLAYER
-		MOV @PTR, B
+		MOV R1, PLAYER
+		MOV @R1, B
 		
 		; check for hazards
 		; wumpus
@@ -399,7 +343,7 @@ bumped:
 		LCALL print
 		LCALL wake_wumpus
 		JC eaten
-		MOV R0, PLAYER		; rnd overwrote B, reload player room
+		MOV R0, PLAYER
 		MOV B, @R0
 		LJMP pits			; wumpus moved away: still check pits/bats
 
@@ -615,16 +559,16 @@ wc3:	RET
 ; player's room , C=0 otherwise.
 wake_wumpus:
 		MOV R7, #4
-		ACALL rnd			; A = 1..4
+		ACALL rnd
 		CJNE A, #4, ww_move
 		SJMP ww_check		; 4: stays put
 ww_move:
 		MOV WUMPUS_DIR, A	; 1..3: tunnel to take
 		MOV R0, WUMPUS
 		MOV A, @R0
-		ACALL get_rooms		; R3..R5 = tunnels from wumpus room
+		ACALL get_rooms
 		MOV A, WUMPUS_DIR
-		ADD A, #0x02		; address of R3..R5 (bank 0)
+		ADD A, #0x02
 		MOV R1, A
 		MOV A, @R1
 		MOV R0, WUMPUS
@@ -694,24 +638,24 @@ swap:	MOV A, @R0
 		RET
 
 ; initialization using Fisher-Yates
-init:	MOV PTR, #0x64
+init:	MOV R1, #0x64
 		MOV A, #1
-loop1:	MOV @PTR, A
-		INC PTR
+loop1:	MOV @R1, A
+		INC R1
 		INC A
 		CJNE A, #21, loop1
     	MOV R7, #20
-loop2:	DEC PTR
+loop2:	DEC R1
 		ACALL rnd
 		ADD A, #0x63
 		MOV R0, A
 		ACALL swap
-		CJNE PTR, #0x72, sp2  ; 6 items
+		CJNE R1, #0x72, sp2  ; 6 items
 		RET
 sp2:	DEC R7
 		SJMP loop2
 		
-; store (todo use more legant solutiion) positions todo use ptr here
+; store
 store:	SETB RS1
 		MOV R0, PLAYER
 		MOV A, @R0
@@ -722,7 +666,7 @@ store:	SETB RS1
 		CLR RS1
 		RET
 		
-; load (todo use more legant solutiion) positions todo use ptr here
+; load
 load:   SETB RS1
         MOV A, R7
         MOV R0, PLAYER
@@ -764,42 +708,42 @@ row_3: db 0, 8, 10, 12, 14,  6, 15, 17, 11, 19, 11, 20, 13, 18, 15, 16, 18, 20, 
 ; strings
 
 blankspace: .asciiz " "
-str_nlcr: .asciiz "\n\r"
+str_nlcr: .asciiz "\r\n"
 
-str_wumpus1: .asciiz "I SMELL A WUMPUS!\n\r"
-str_pits1: .asciiz "I FEEL A DRAFT\n\r"
-str_bats1: .asciiz "BATS NEARBY!\n\r"
+str_wumpus1: .asciiz "I SMELL A WUMPUS!\r\n"
+str_pits1: .asciiz "I FEEL A DRAFT\r\n"
+str_bats1: .asciiz "BATS NEARBY!\r\n"
 str_location1: .asciiz "YOU ARE IN ROOM "
 str_location2: .asciiz "TUNNELS LEAD TO "
 
-str_welcome: .asciiz "\n\rHUNT THE WUMPUS\n\r"
+str_welcome: .asciiz "\r\nHUNT THE WUMPUS\r\n"
 
 str_shoot_or_move: .asciiz "SHOOT OR MOVE (S-M)?"
-str_move: .asciiz "\n\rWHERE TO?"
-str_invalid_move: .asciiz "NOT POSSIBLE -\n\r"
-str_bump_wumpus: .asciiz "... OOPS! BUMPED A WUMPUS!\n\r"
-str_fell_pit: .asciiz "YYYIIIIEEEE . . . FELL IN PIT\n\r"
-str_bump_bat: .asciiz "ZAP--SUPER BAT SNATCH! ELSEWHEREVILLE FOR YOU!\n\r"
-str_end_wumpus: .asciiz "TSK TSK TSK- WUMPUS GOT YOU!\n\r"
-str_game_over: .asciiz "HA HA HA - YOU LOSE!\n\r"
-str_retry: .asciiz "SAME SET-UP (Y-N)?"
+str_move: .asciiz "\r\nWHERE TO?"
+str_invalid_move: .asciiz "NOT POSSIBLE -\r\n"
+str_bump_wumpus: .asciiz "... OOPS! BUMPED A WUMPUS!\r\n"
+str_fell_pit: .asciiz "YYYIIIIEEEE . . . FELL IN PIT\r\n"
+str_bump_bat: .asciiz "ZAP--SUPER BAT SNATCH! ELSEWHEREVILLE FOR YOU!\r\n"
+str_end_wumpus: .asciiz "TSK TSK TSK- WUMPUS GOT YOU!\r\n"
+str_game_over: .asciiz "HA HA HA - YOU LOSE!\r\n"
+str_retry: .asciiz "\r\nSAME SET-UP (Y-N)?"
 
-str_rooms: .asciiz "\n\rNO. OF ROOMS(1-5)?"
-str_room: .asciiz "\n\rROOM #?"
-str_error: .asciiz "\n\rARROWS AREN'T THAT CROOKED - TRY ANOTHER ROOM"
-std_win1: .asciiz "\n\rAHA! YOU GOT THE WUMPUS!\n\r"
-std_win2: .asciiz "HEE HEE HEE - THE WUMPUS'LL GETCHA NEXT TIME!!\n\r" 
-std_hit_player: .asciiz "\n\rOUCH! ARROW GOT YOU!\n\r"
-std_missed: .asciiz "\n\rMISSED\n\r"
+str_rooms: .asciiz "\r\nNO. OF ROOMS(1-5)?"
+str_room: .asciiz "\r\nROOM #?"
+str_error: .asciiz "\r\nARROWS AREN'T THAT CROOKED - TRY ANOTHER ROOM"
+std_win1: .asciiz "\r\nAHA! YOU GOT THE WUMPUS!\r\n"
+std_win2: .asciiz "HEE HEE HEE - THE WUMPUS'LL GETCHA NEXT TIME!!\r\n" 
+std_hit_player: .asciiz "\r\nOUCH! ARROW GOT YOU!\r\n"
+std_missed: .asciiz "\r\nMISSED\r\n"
 
-str_ins:   .asciiz "\n\rINSTRUCTIONS (Y-N)?"
+str_ins:   .asciiz "\r\nINSTRUCTIONS (Y-N)?"
 
-str_ins_1: .asciiz "WELCOME TO 'HUNT THE WUMPUS'\n\r  THE WUMPUS LIVES IN A CAVE OF 20 ROOMS. EACH ROOM\n\rHAS 3 TUNNELS LEADING TO OTHER ROOMS. (LOOK AT A\n\rDODECAHEDRON TO SEE HOW THIS WORKS-IF YOU DON'T KNOW\n\rWHAT A DODECAHEDRON IS, ASK SOMEONE)\n\r"
-str_ins_2: .asciiz "\n\r     HAZARDS:\n\r BOTTOMLESS PITS - TWO ROOMS HAVE BOTTOMLESS PITS IN THEM\n\r     IF YOU GO THERE, YOU FALL INTO THE PIT (& LOSE!)\n\r SUPER BATS - TWO OTHER ROOMS HAVE SUPER BATS. IF YOU\n\r"
-str_ins_3: .asciiz "     GO THERE, A BAT GRABS YOU AND TAKES YOU TO SOME OTHER\n\r     ROOM AT RANDOM. (WHICH MIGHT BE TROUBLESOME)\n\r\n\r"
-str_ins_4: .asciiz "     WUMPUS:\n\r THE WUMPUS IS NOT BOTHERED BY THE HAZARDS (HE HAS SUCKER\n\r FEET AND IS TOO BIG FOR A BAT TO LIFT).  USUALLY\n\r HE IS ASLEEP. TWO THINGS WAKE HIM UP: YOUR ENTERING\n\r"
-str_ins_5: .asciiz " HIS ROOM OR YOUR SHOOTING AN ARROW.\n\r     IF THE WUMPUS WAKES, HE MOVES (P=.75) ONE ROOM\n\r OR STAYS STILL (P=.25). AFTER THAT, IF HE IS WHERE YOU\n\r ARE, HE EATS YOU UP (& YOU LOSE!)\n\r"
-str_ins_6: .asciiz "\n\r\n\r     YOU:\n\r EACH TURN YOU MAY MOVE OR SHOOT A CROOKED ARROW\n\r   MOVING: YOU CAN GO ONE ROOM (THRU ONE TUNNEL)\n\r   ARROWS: YOU HAVE 5 ARROWS. YOU LOSE WHEN YOU RUN OUT.\n\r"
-str_ins_7: .asciiz "   EACH ARROW CAN GO FROM 1 TO 5 ROOMS. YOU AIM BY TELLING\n\r   THE COMPUTER THE ROOM#S YOU WANT THE ARROW TO GO TO.\n\r   IF THE ARROW CAN'T GO THAT WAY (IE NO TUNNEL) IT MOVES\n\r"
-str_ins_8: .asciiz "   AT RAMDOM TO THE NEXT ROOM.\n\r     IF THE ARROW HITS THE WUMPUS, YOU WIN.\n\r     IF THE ARROW HITS YOU, YOU LOSE.\n\r\n\r    WARNINGS:\n\r     WHEN YOU ARE ONE ROOM AWAY FROM WUMPUS OR HAZARD,\n\r"
-str_ins_9: .asciiz "    THE COMPUTER SAYS:\n\r WUMPUS-  'I SMELL A WUMPUS'\n\r BAT   -  'BATS NEARBY'\n\r PIT   -  'I FEEL A DRAFT'\n\r"
+str_ins_1: .asciiz "WELCOME TO 'HUNT THE WUMPUS'\r\n  THE WUMPUS LIVES IN A CAVE OF 20 ROOMS. EACH ROOM\r\nHAS 3 TUNNELS LEADING TO OTHER ROOMS. (LOOK AT A\r\nDODECAHEDRON TO SEE HOW THIS WORKS-IF YOU DON'T KNOW\r\nWHAT A DODECAHEDRON IS, ASK SOMEONE)\r\n"
+str_ins_2: .asciiz "\r\n     HAZARDS:\r\n BOTTOMLESS PITS - TWO ROOMS HAVE BOTTOMLESS PITS IN THEM\r\n     IF YOU GO THERE, YOU FALL INTO THE PIT (& LOSE!)\r\n SUPER BATS - TWO OTHER ROOMS HAVE SUPER BATS. IF YOU\r\n"
+str_ins_3: .asciiz "     GO THERE, A BAT GRABS YOU AND TAKES YOU TO SOME OTHER\r\n     ROOM AT RANDOM. (WHICH MIGHT BE TROUBLESOME)\r\n\r\n"
+str_ins_4: .asciiz "     WUMPUS:\r\n THE WUMPUS IS NOT BOTHERED BY THE HAZARDS (HE HAS SUCKER\r\n FEET AND IS TOO BIG FOR A BAT TO LIFT).  USUALLY\r\n HE IS ASLEEP. TWO THINGS WAKE HIM UP: YOUR ENTERING\r\n"
+str_ins_5: .asciiz " HIS ROOM OR YOUR SHOOTING AN ARROW.\r\n     IF THE WUMPUS WAKES, HE MOVES (P=.75) ONE ROOM\r\n OR STAYS STILL (P=.25). AFTER THAT, IF HE IS WHERE YOU\r\n ARE, HE EATS YOU UP (& YOU LOSE!)\r\n"
+str_ins_6: .asciiz "\r\n     YOU:\r\n EACH TURN YOU MAY MOVE OR SHOOT A CROOKED ARROW\r\n   MOVING: YOU CAN GO ONE ROOM (THRU ONE TUNNEL)\r\n   ARROWS: YOU HAVE 5 ARROWS. YOU LOSE WHEN YOU RUN OUT.\r\n"
+str_ins_7: .asciiz "   EACH ARROW CAN GO FROM 1 TO 5 ROOMS. YOU AIM BY TELLING\r\n   THE COMPUTER THE ROOM#S YOU WANT THE ARROW TO GO TO.\r\n   IF THE ARROW CAN'T GO THAT WAY (IE NO TUNNEL) IT MOVES\r\n"
+str_ins_8: .asciiz "   AT RAMDOM TO THE NEXT ROOM.\r\n     IF THE ARROW HITS THE WUMPUS, YOU WIN.\r\n     IF THE ARROW HITS YOU, YOU LOSE.\r\n\r\n    WARNINGS:\r\n     WHEN YOU ARE ONE ROOM AWAY FROM WUMPUS OR HAZARD,\r\n"
+str_ins_9: .asciiz "    THE COMPUTER SAYS:\r\n WUMPUS-  'I SMELL A WUMPUS'\r\n BAT   -  'BATS NEARBY'\r\n PIT   -  'I FEEL A DRAFT'\r\n"
